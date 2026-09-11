@@ -1,53 +1,51 @@
 #!/usr/bin/env bash
-# Supervisor launcher for vibez in Omarchy
-# Ensures vibez runs under tmux with persistent logging and automatic restart on crash.
-
+# Launcher for omarchy-vibez with systemd-managed persistent tmux supervisor
 set -euo pipefail
 
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/vibez"
-LOG_FILE="$LOG_DIR/vibez.log"
-mkdir -p "$LOG_DIR"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SUPERVISOR="$SCRIPT_DIR/vibez-supervisor.sh"
 
-SUPERVISOR_SCRIPT=$(cat <<'EOF'
-export GOTRACEBACK=all
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/vibez"
-LOG_FILE="$LOG_DIR/vibez.log"
-mkdir -p "$LOG_DIR"
+MODE="${1:---terminal}"
 
-while true; do
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Starting vibez..." >> "$LOG_FILE"
-    vibez 2>> "$LOG_FILE"
-    rc=$?
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] vibez exited with code $rc" >> "$LOG_FILE"
-    pkill -f vibez-helper 2>/dev/null || true
-
-    if [ "$rc" -eq 0 ]; then
-        echo "[$(date '+%Y-%m-%d %H:%M:%S')] vibez closed normally." >> "$LOG_FILE"
-        break
-    fi
-
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] vibez crashed/terminated (code $rc). Restarting in 2s..." >> "$LOG_FILE"
-    sleep 2
-done
-EOF
-)
-
-if command -v tmux >/dev/null 2>&1; then
+ensure_session() {
     if ! tmux has-session -t vibez 2>/dev/null; then
-        tmux new-session -d -s vibez "bash -c $(printf '%q' "$SUPERVISOR_SCRIPT")"
+        # Launch tmux in an independent systemd user unit so it is never killed
+        # when an attached terminal window (Ghostty/Alacritty) or script scope exits.
+        if command -v systemd-run >/dev/null 2>&1; then
+            systemd-run --user --unit=omarchy-vibez-session --remain-after-exit \
+                tmux new-session -d -s vibez "bash '$SUPERVISOR'" 2>/dev/null || \
+                tmux new-session -d -s vibez "bash '$SUPERVISOR'"
+        else
+            tmux new-session -d -s vibez "bash '$SUPERVISOR'"
+        fi
+        sleep 0.5
     fi
-    uwsm app -- ghostty -e tmux attach-session -t vibez \
-      || uwsm app -- alacritty -e tmux attach-session -t vibez \
-      || uwsm app -- kitty -e tmux attach-session -t vibez \
-      || uwsm app -- foot -e tmux attach-session -t vibez \
-      || xdg-terminal-exec tmux attach-session -t vibez \
-      || ghostty -e tmux attach-session -t vibez \
-      || tmux attach-session -t vibez
+}
+
+if [ "$MODE" = "--stop" ] || [ "$MODE" = "stop" ]; then
+    tmux kill-session -t vibez 2>/dev/null || true
+    systemctl --user stop omarchy-vibez-session 2>/dev/null || true
+    pkill -x vibez-helper 2>/dev/null || true
+    exit 0
+fi
+
+ensure_session
+
+if [ "$MODE" = "--daemon" ] || [ "$MODE" = "daemon" ]; then
+    exit 0
+fi
+
+# Attach terminal
+if command -v ghostty >/dev/null 2>&1; then
+    exec ghostty -e tmux attach-session -t vibez
+elif command -v alacritty >/dev/null 2>&1; then
+    exec alacritty -e tmux attach-session -t vibez
+elif command -v kitty >/dev/null 2>&1; then
+    exec kitty -e tmux attach-session -t vibez
+elif command -v foot >/dev/null 2>&1; then
+    exec foot -e tmux attach-session -t vibez
+elif command -v xdg-terminal-exec >/dev/null 2>&1; then
+    exec xdg-terminal-exec tmux attach-session -t vibez
 else
-    uwsm app -- ghostty -e bash -c "$SUPERVISOR_SCRIPT" \
-      || uwsm app -- alacritty -e bash -c "$SUPERVISOR_SCRIPT" \
-      || uwsm app -- kitty -e bash -c "$SUPERVISOR_SCRIPT" \
-      || uwsm app -- foot -e bash -c "$SUPERVISOR_SCRIPT" \
-      || xdg-terminal-exec bash -c "$SUPERVISOR_SCRIPT" \
-      || bash -c "$SUPERVISOR_SCRIPT"
+    exec tmux attach-session -t vibez
 fi
