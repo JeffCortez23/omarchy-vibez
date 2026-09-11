@@ -50,14 +50,18 @@ Panel {
 
   Timer {
     interval: 1000
-    running: root.playing
+    running: root.playing && root.opened
     repeat: true
     onTriggered: if (root.player) root.player.positionChanged()
   }
 
+  onOpenedChanged: {
+    if (root.opened && root.player) root.player.positionChanged()
+  }
+
   Process {
     id: launchVibez
-    command: ["sh", "-lc", "vibez_cmd='if command -v tmux >/dev/null 2>&1; then tmux has-session -t vibez 2>/dev/null || tmux new-session -d -s vibez vibez; tmux attach-session -t vibez; else exec vibez; fi'; uwsm app -- ghostty -e sh -lc \"$vibez_cmd\" || uwsm app -- alacritty -e sh -lc \"$vibez_cmd\" || uwsm app -- kitty -e sh -lc \"$vibez_cmd\" || uwsm app -- foot -e sh -lc \"$vibez_cmd\" || xdg-terminal-exec sh -lc \"$vibez_cmd\" || sh -lc \"$vibez_cmd\""]
+    command: ["sh", "-lc", "vibez_cmd='if command -v tmux >/dev/null 2>&1; then tmux has-session -t vibez 2>/dev/null || tmux new-session -d -s vibez sh -c \"while true; do vibez; rc=\\$?; pkill -f vibez-helper 2>/dev/null || true; [ \\$rc -eq 0 ] && break; sleep 1; done\"; tmux attach-session -t vibez; else exec vibez; fi'; uwsm app -- ghostty -e sh -lc \"$vibez_cmd\" || uwsm app -- alacritty -e sh -lc \"$vibez_cmd\" || uwsm app -- kitty -e sh -lc \"$vibez_cmd\" || uwsm app -- foot -e sh -lc \"$vibez_cmd\" || xdg-terminal-exec sh -lc \"$vibez_cmd\" || sh -lc \"$vibez_cmd\""]
   }
 
   IpcHandler {
