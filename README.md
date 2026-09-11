@@ -4,6 +4,12 @@ Apple Music from [`vibez`](https://github.com/simonepelosi/vibez), seamlessly in
 
 **Omarchy Vibez** is a native Omarchy shell plugin that reads the MPRIS player exported by [`vibez`](https://github.com/simonepelosi/vibez). It provides a theme-aware bar widget with now-playing metadata, album art, interactive seekable progress bar, and media transport controls, while keeping the full `vibez` TUI accessible in a persistent terminal session.
 
+[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Omarchy Plugin](https://img.shields.io/badge/omarchy-plugin-6366f1.svg)](https://omarchy.org)
+
+![Omarchy Vibez Preview](preview.png)
+
 ![Omarchy Vibez panel](assets/panel.png)
 
 ![vibez TUI running in tmux](assets/vibez-tui.png)
@@ -147,18 +153,24 @@ omarchy bar set io.github.jeffcortez23.omarchy-vibez hideWhenClosed true --json
 
 ---
 
-## 🔁 Persistent Playback
+## 🔁 Persistent Playback & Architecture
 
-`vibez` runs playback and its MPRIS service inside its terminal process. To keep music playing after closing the terminal window, this plugin launches `vibez` in a dedicated `tmux` session named `vibez`:
+`vibez` runs audio playback and its MPRIS D-Bus service inside its terminal process. To guarantee playback never terminates when closing your terminal emulator window, this plugin runs `vibez` inside an isolated user systemd session managing a persistent `tmux` session:
 
 ```bash
-tmux has-session -t vibez 2>/dev/null || tmux new-session -d -s vibez vibez
+# Attach to the running session from any terminal:
 tmux attach-session -t vibez
+
+# Or launch it directly from the widget or IPC:
+quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez launch
 ```
 
-- Closing the terminal window simply detaches from the session while playback continues.
-- To completely exit `vibez`, press `:q` inside the TUI or run:
+- **Systemd Session Isolation**: The background session is launched via `systemd-run --user --unit=omarchy-vibez-session`. Closing terminal windows (Ghostty, Alacritty, Kitty, Foot) only detaches from the session without killing the process tree or stopping music.
+- **Supervisor & Auto-Recovery**: The `scripts/vibez-supervisor.sh` process runs `vibez` with automatic recovery on unexpected exits while logging output cleanly to `~/.local/state/vibez/vibez.log`.
+- **Exiting**: To completely exit `vibez`, press `:q` inside the TUI or stop the background session:
   ```bash
+  systemctl --user stop omarchy-vibez-session
+  # or
   tmux kill-session -t vibez
   ```
 
@@ -212,7 +224,7 @@ Removing the plugin deletes its checkout from `~/.config/omarchy/plugins/` and r
 
 ---
 
-## 📄 License
-
-Distributed under the [MIT License](LICENSE). Copyright (c) 2026 Jeff Cortez.
-
+## 📄 License & Changelog
+ 
+- Full release notes and version history: [CHANGELOG.md](CHANGELOG.md).
+- Distributed under the [MIT License](LICENSE). Copyright (c) 2026 Jeff Cortez.
