@@ -36,14 +36,18 @@ if command -v tmux >/dev/null 2>&1; then
     if ! tmux has-session -t vibez 2>/dev/null; then
         tmux new-session -d -s vibez "bash -c $(printf '%q' "$SUPERVISOR_SCRIPT")"
     fi
-    TERM_CMD="tmux attach-session -t vibez"
+    uwsm app -- ghostty -e tmux attach-session -t vibez \
+      || uwsm app -- alacritty -e tmux attach-session -t vibez \
+      || uwsm app -- kitty -e tmux attach-session -t vibez \
+      || uwsm app -- foot -e tmux attach-session -t vibez \
+      || xdg-terminal-exec tmux attach-session -t vibez \
+      || ghostty -e tmux attach-session -t vibez \
+      || tmux attach-session -t vibez
 else
-    TERM_CMD="bash -c $(printf '%q' "$SUPERVISOR_SCRIPT")"
+    uwsm app -- ghostty -e bash -c "$SUPERVISOR_SCRIPT" \
+      || uwsm app -- alacritty -e bash -c "$SUPERVISOR_SCRIPT" \
+      || uwsm app -- kitty -e bash -c "$SUPERVISOR_SCRIPT" \
+      || uwsm app -- foot -e bash -c "$SUPERVISOR_SCRIPT" \
+      || xdg-terminal-exec bash -c "$SUPERVISOR_SCRIPT" \
+      || bash -c "$SUPERVISOR_SCRIPT"
 fi
-
-uwsm app -- ghostty -e sh -c "$TERM_CMD" \
-  || uwsm app -- alacritty -e sh -c "$TERM_CMD" \
-  || uwsm app -- kitty -e sh -c "$TERM_CMD" \
-  || uwsm app -- foot -e sh -c "$TERM_CMD" \
-  || xdg-terminal-exec sh -c "$TERM_CMD" \
-  || sh -c "$TERM_CMD"
