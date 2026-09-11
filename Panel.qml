@@ -43,6 +43,8 @@ Panel {
   readonly property real trackPosition: live ? Math.max(0, Number(player.position || 0)) : 0
 
   property string lastNotifiedTrack: ""
+  property bool initialTrackSet: false
+  property string pendingOsdDirection: "media-next"
   property bool showLyrics: false
   property string lyricsState: "idle" // "idle", "loading", "ready", "empty", "error"
   property string lyricsError: ""
@@ -139,8 +141,8 @@ Panel {
     function play(): string { if (root.player && root.player.canPlay) root.player.play(); return "ok" }
     function pause(): string { if (root.player && root.player.canPause) root.player.pause(); return "ok" }
     function playpause(): string { if (root.player) root.player.togglePlaying(); return "ok" }
-    function next(): string { if (root.player && root.player.canGoNext) root.player.next(); return "ok" }
-    function previous(): string { if (root.player && root.player.canGoPrevious) root.player.previous(); return "ok" }
+    function next(): string { root.pendingOsdDirection = "media-next"; if (root.player && root.player.canGoNext) root.player.next(); return "ok" }
+    function previous(): string { root.pendingOsdDirection = "media-previous"; if (root.player && root.player.canGoPrevious) root.player.previous(); return "ok" }
     function shuffle(): string { if (root.player) root.toggleShuffle(); return root.isShuffle ? "on" : "off" }
     function repeat(): string { if (root.player) root.cycleRepeat(); return root.repeatStatus() }
     function lyrics(): string { root.showLyrics = !root.showLyrics; return root.showLyrics ? "on" : "off" }
@@ -311,8 +313,10 @@ Panel {
     onWheelMoved: function(delta) {
       if (root.scrollAction === "Disabled" || !root.live || !root.player) return
       if (delta > 0 && root.player.canGoNext) {
+        root.pendingOsdDirection = "media-next"
         root.player.next()
       } else if (delta < 0 && root.player.canGoPrevious) {
+        root.pendingOsdDirection = "media-previous"
         root.player.previous()
       }
     }
@@ -334,16 +338,26 @@ Panel {
       anchors.fill: parent
 
       onMoveRequested: function(dx, dy) {
-        if (dx > 0 && root.player && root.player.canGoNext) root.player.next()
-        else if (dx < 0 && root.player && root.player.canGoPrevious) root.player.previous()
+        if (dx > 0 && root.player && root.player.canGoNext) {
+          root.pendingOsdDirection = "media-next"
+          root.player.next()
+        } else if (dx < 0 && root.player && root.player.canGoPrevious) {
+          root.pendingOsdDirection = "media-previous"
+          root.player.previous()
+        }
       }
       onActivateRequested: if (root.player) root.player.togglePlaying()
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(text) {
         if (text === " " && root.player) root.player.togglePlaying()
-        else if (text === "n" && root.player && root.player.canGoNext) root.player.next()
-        else if (text === "p" && root.player && root.player.canGoPrevious) root.player.previous()
+        else if (text === "n" && root.player && root.player.canGoNext) {
+          root.pendingOsdDirection = "media-next"
+          root.player.next()
+        } else if (text === "p" && root.player && root.player.canGoPrevious) {
+          root.pendingOsdDirection = "media-previous"
+          root.player.previous()
+        }
         else if (text === "s" && root.player) root.toggleShuffle()
         else if (text === "r" && root.player) root.cycleRepeat()
         else if ((text === "y" || text === "l") && root.live) root.showLyrics = !root.showLyrics
@@ -534,7 +548,10 @@ Panel {
               size: Style.space(28)
               bordered: false
               enabled: root.player && root.player.canGoPrevious
-              onClicked: root.player.previous()
+              onClicked: {
+                root.pendingOsdDirection = "media-previous"
+                root.player.previous()
+              }
             }
 
             PanelActionButton {
@@ -562,7 +579,10 @@ Panel {
               size: Style.space(28)
               bordered: false
               enabled: root.player && root.player.canGoNext
-              onClicked: root.player.next()
+              onClicked: {
+                root.pendingOsdDirection = "media-next"
+                root.player.next()
+              }
             }
 
             PanelActionButton {
@@ -794,16 +814,47 @@ Panel {
     return trackTitle || trackArtist
   }
 
+  function showOsdMessage(iconName, text): void {
+    if (!text || text === "") return
+    var payload = JSON.stringify({
+      icon: iconName || "media-next",
+      message: text,
+      duration: "2500"
+    })
+    var summoned = false
+    try {
+      if (bar && bar.shell && typeof bar.shell.summon === "function") {
+        summoned = (bar.shell.summon("omarchy.osd", payload) === "ok") || true
+      }
+    } catch (e) {}
+    if (!summoned) {
+      notifyProcess.execDetached([
+        "quickshell", "-p", "/usr/share/omarchy/shell",
+        "ipc", "call", "shell", "summon",
+        "omarchy.osd", payload
+      ])
+    }
+  }
+
+  function updateOsdTrack(iconName): void {
+    if (!live || trackTitle === "") return
+    var msg = trackTitle
+    if (trackArtist !== "") msg += " - " + trackArtist
+    showOsdMessage(iconName || pendingOsdDirection, msg)
+  }
+
   function onTrackChanged(): void {
     if (!live || trackTitle === "") return
     var key = trackTitle + "::" + trackArtist
 
-    if (notifyOnTrackChange && playing) {
+    if (!initialTrackSet) {
+      initialTrackSet = true
+      lastNotifiedTrack = key
+    } else if (notifyOnTrackChange) {
       if (lastNotifiedTrack !== key) {
         lastNotifiedTrack = key
-        var desc = trackArtist
-        if (trackAlbum !== "") desc += " — " + trackAlbum
-        notifyProcess.execDetached(["omarchy-notification-send", "-g", "󰎆", "-u", "low", trackTitle, desc, "-t", "3500"])
+        updateOsdTrack(pendingOsdDirection)
+        pendingOsdDirection = "media-next"
       }
     }
 
@@ -813,17 +864,23 @@ Panel {
   }
 
   function toggleShuffle(): void {
-    if (player) player.shuffle = !player.shuffle
+    if (player) {
+      player.shuffle = !player.shuffle
+      showOsdMessage("media", player.shuffle ? "Shuffle: On" : "Shuffle: Off")
+    }
   }
 
   function cycleRepeat(): void {
     if (!player) return
     if (player.loopState === MprisLoopState.None) {
       player.loopState = MprisLoopState.Playlist
+      showOsdMessage("media", "Repeat: All")
     } else if (player.loopState === MprisLoopState.Playlist) {
       player.loopState = MprisLoopState.Track
+      showOsdMessage("media", "Repeat: One")
     } else {
       player.loopState = MprisLoopState.None
+      showOsdMessage("media", "Repeat: Off")
     }
   }
 
