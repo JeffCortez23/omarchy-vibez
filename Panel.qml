@@ -17,6 +17,8 @@ Panel {
   readonly property bool showLabelOnBar: setting("showLabelOnBar", false) === true
   readonly property int maxLabelWidth: Math.max(Style.space(60), Style.space(Number(setting("maxLabelWidth", 180))))
   readonly property bool hideWhenClosed: setting("hideWhenClosed", false) === true
+  readonly property bool notifyOnTrackChange: setting("notifyOnTrackChange", true) !== false
+  readonly property bool animatedIcon: setting("animatedIcon", true) !== false
   readonly property string leftClick: String(setting("leftClick", "Open panel"))
   readonly property string scrollAction: String(setting("scrollAction", "Previous/next track"))
   readonly property bool panelOnLeft: leftClick !== "Play/pause"
@@ -29,6 +31,9 @@ Panel {
     player.isPlaying === true
   )
 
+  readonly property bool isShuffle: !!(player && player.shuffle)
+  readonly property int loopState: player ? (player.loopState || 0) : 0
+
   readonly property string trackTitle: live ? stripTags(player.trackTitle) : ""
   readonly property string trackArtist: live ? stripTags(player.trackArtist) : ""
   readonly property string trackAlbum: live ? stripTags(player.trackAlbum) : ""
@@ -36,6 +41,27 @@ Panel {
   readonly property string label: barLabel()
   readonly property real trackLength: live ? Math.max(0, Number(player.length || 0)) : 0
   readonly property real trackPosition: live ? Math.max(0, Number(player.position || 0)) : 0
+
+  property string lastNotifiedTrack: ""
+  property bool showLyrics: false
+  property string lyricsState: "idle" // "idle", "loading", "ready", "empty", "error"
+  property string lyricsError: ""
+  property bool lyricsSynced: false
+  property bool lyricsInstrumental: false
+  property var parsedLyrics: []
+  property string plainLyricsText: ""
+  property int currentLyricIndex: -1
+  property string lastLyricsTrackKey: ""
+
+  readonly property string launcherScript: {
+    var url = String(Qt.resolvedUrl("scripts/launch-vibez.sh"))
+    return url.indexOf("file://") === 0 ? url.substring(7) : url
+  }
+
+  readonly property string lyricsScript: {
+    var url = String(Qt.resolvedUrl("scripts/get-lyrics.py"))
+    return url.indexOf("file://") === 0 ? url.substring(7) : url
+  }
 
   readonly property color contentForeground: bar ? bar.barForeground : Color.foreground
   readonly property color dimForeground: Qt.darker(contentForeground, 1.55)
@@ -52,16 +78,49 @@ Panel {
     interval: 1000
     running: root.playing && root.opened
     repeat: true
-    onTriggered: if (root.player) root.player.positionChanged()
+    onTriggered: {
+      if (root.player) root.player.positionChanged()
+      if (root.showLyrics && root.lyricsSynced) root.updateActiveLyric()
+    }
   }
 
   onOpenedChanged: {
     if (root.opened && root.player) root.player.positionChanged()
+    if (root.opened && root.showLyrics) root.fetchLyrics(false)
+  }
+
+  onTrackTitleChanged: onTrackChanged()
+  onTrackArtistChanged: onTrackChanged()
+
+  onTrackPositionChanged: {
+    if (root.showLyrics && root.lyricsSynced && root.parsedLyrics.length > 0) {
+      root.updateActiveLyric()
+    }
+  }
+
+  onShowLyricsChanged: {
+    if (root.showLyrics) {
+      root.fetchLyrics(false)
+    }
   }
 
   Process {
     id: launchVibez
-    command: ["sh", "-lc", "vibez_cmd='if command -v tmux >/dev/null 2>&1; then tmux has-session -t vibez 2>/dev/null || tmux new-session -d -s vibez sh -c \"while true; do vibez; rc=\\$?; pkill -f vibez-helper 2>/dev/null || true; [ \\$rc -eq 0 ] && break; sleep 1; done\"; tmux attach-session -t vibez; else exec vibez; fi'; uwsm app -- ghostty -e sh -lc \"$vibez_cmd\" || uwsm app -- alacritty -e sh -lc \"$vibez_cmd\" || uwsm app -- kitty -e sh -lc \"$vibez_cmd\" || uwsm app -- foot -e sh -lc \"$vibez_cmd\" || xdg-terminal-exec sh -lc \"$vibez_cmd\" || sh -lc \"$vibez_cmd\""]
+    command: [root.launcherScript]
+  }
+
+  Process {
+    id: notifyProcess
+  }
+
+  Process {
+    id: fetchLyricsProc
+    stdout: SplitParser {
+      splitMarker: "\n"
+      onRead: function(line) {
+        root.handleLyricsResponse(line)
+      }
+    }
   }
 
   IpcHandler {
@@ -82,6 +141,9 @@ Panel {
     function playpause(): string { if (root.player) root.player.togglePlaying(); return "ok" }
     function next(): string { if (root.player && root.player.canGoNext) root.player.next(); return "ok" }
     function previous(): string { if (root.player && root.player.canGoPrevious) root.player.previous(); return "ok" }
+    function shuffle(): string { if (root.player) root.toggleShuffle(); return root.isShuffle ? "on" : "off" }
+    function repeat(): string { if (root.player) root.cycleRepeat(); return root.repeatStatus() }
+    function lyrics(): string { root.showLyrics = !root.showLyrics; return root.showLyrics ? "on" : "off" }
     function launch(): string { launchVibez.running = true; return "ok" }
   }
 
@@ -93,6 +155,87 @@ Panel {
   }
 
   Component {
+    id: animatedEqualizerComponent
+    Item {
+      id: eqItem
+      width: Style.space(16)
+      height: Style.space(14)
+
+      readonly property color barColor: root.playing ? Color.accent : root.dimForeground
+      readonly property bool active: root.playing
+
+      Row {
+        anchors.centerIn: parent
+        spacing: Style.space(2)
+
+        Rectangle {
+          width: Math.max(2, Style.space(2))
+          height: eqItem.active ? Math.max(3, Style.space(12)) : Math.max(2, Style.space(3))
+          radius: 1
+          color: eqItem.barColor
+          anchors.bottom: parent.bottom
+
+          SequentialAnimation on height {
+            running: eqItem.active
+            loops: Animation.Infinite
+            NumberAnimation { to: Style.space(4); duration: 320; easing.type: Easing.InOutQuad }
+            NumberAnimation { to: Style.space(13); duration: 400; easing.type: Easing.InOutQuad }
+            NumberAnimation { to: Style.space(6); duration: 280; easing.type: Easing.InOutQuad }
+          }
+        }
+
+        Rectangle {
+          width: Math.max(2, Style.space(2))
+          height: eqItem.active ? Math.max(3, Style.space(8)) : Math.max(2, Style.space(3))
+          radius: 1
+          color: eqItem.barColor
+          anchors.bottom: parent.bottom
+
+          SequentialAnimation on height {
+            running: eqItem.active
+            loops: Animation.Infinite
+            NumberAnimation { to: Style.space(14); duration: 420; easing.type: Easing.InOutQuad }
+            NumberAnimation { to: Style.space(3); duration: 340; easing.type: Easing.InOutQuad }
+            NumberAnimation { to: Style.space(11); duration: 450; easing.type: Easing.InOutQuad }
+          }
+        }
+
+        Rectangle {
+          width: Math.max(2, Style.space(2))
+          height: eqItem.active ? Math.max(3, Style.space(14)) : Math.max(2, Style.space(3))
+          radius: 1
+          color: eqItem.barColor
+          anchors.bottom: parent.bottom
+
+          SequentialAnimation on height {
+            running: eqItem.active
+            loops: Animation.Infinite
+            NumberAnimation { to: Style.space(5); duration: 380; easing.type: Easing.InOutQuad }
+            NumberAnimation { to: Style.space(14); duration: 310; easing.type: Easing.InOutQuad }
+            NumberAnimation { to: Style.space(7); duration: 420; easing.type: Easing.InOutQuad }
+          }
+        }
+
+        Rectangle {
+          width: Math.max(2, Style.space(2))
+          height: eqItem.active ? Math.max(3, Style.space(6)) : Math.max(2, Style.space(3))
+          radius: 1
+          color: eqItem.barColor
+          anchors.bottom: parent.bottom
+
+          SequentialAnimation on height {
+            running: eqItem.active
+            loops: Animation.Infinite
+            NumberAnimation { to: Style.space(12); duration: 450; easing.type: Easing.InOutQuad }
+            NumberAnimation { to: Style.space(4); duration: 350; easing.type: Easing.InOutQuad }
+            NumberAnimation { to: Style.space(10); duration: 390; easing.type: Easing.InOutQuad }
+          }
+        }
+      }
+    }
+  }
+
+  Component {
     id: barContentComponent
     Item {
       anchors.fill: parent
@@ -100,8 +243,16 @@ Panel {
         anchors.centerIn: parent
         spacing: Style.space(5)
 
+        Loader {
+          anchors.verticalCenter: parent.verticalCenter
+          active: root.animatedIcon && root.live && root.playing
+          visible: active
+          sourceComponent: animatedEqualizerComponent
+        }
+
         Text {
           anchors.verticalCenter: parent.verticalCenter
+          visible: !(root.animatedIcon && root.live && root.playing)
           text: "\uf001"
           color: root.playing ? Color.accent : root.contentForeground
           font.family: root.contentFontFamily
@@ -126,14 +277,18 @@ Panel {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: (root.showLabelOnBar && root.live && root.label !== "") ? "" : "\uf001"
+    text: (root.showLabelOnBar && root.live && root.label !== "")
+      ? ""
+      : ((root.animatedIcon && root.live && root.playing) ? "" : "\uf001")
     active: root.opened
     useActiveColor: root.playing
     foreground: root.live
       ? (root.playing ? Color.accent : root.contentForeground)
       : root.dimForeground
     slotSize: Style.bar.iconSlot + ((root.showLabelOnBar && root.live && root.label !== "") ? Math.min(root.maxLabelWidth, labelMetrics.width + Style.space(8)) : 0)
-    iconComponent: (root.showLabelOnBar && root.live && root.label !== "") ? barContentComponent : null
+    iconComponent: (root.showLabelOnBar && root.live && root.label !== "")
+      ? barContentComponent
+      : ((root.animatedIcon && root.live && root.playing) ? animatedEqualizerComponent : null)
     tooltipText: root.live
       ? (escapeForAutoText(root.label || root.trackTitle || root.trackArtist) || "vibez")
       : "Launch vibez"
@@ -171,7 +326,7 @@ Panel {
     open: root.opened
     centerOnBar: true
     focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(root.live ? 360 : 236))
+    contentWidth: panel.fittedContentWidth(Style.space(root.live ? (root.showLyrics ? 380 : 360) : 236))
     contentHeight: panel.fittedContentHeight(contentColumn.implicitHeight)
 
     PanelKeyCatcher {
@@ -189,6 +344,9 @@ Panel {
         if (text === " " && root.player) root.player.togglePlaying()
         else if (text === "n" && root.player && root.player.canGoNext) root.player.next()
         else if (text === "p" && root.player && root.player.canGoPrevious) root.player.previous()
+        else if (text === "s" && root.player) root.toggleShuffle()
+        else if (text === "r" && root.player) root.cycleRepeat()
+        else if ((text === "y" || text === "l") && root.live) root.showLyrics = !root.showLyrics
         else if (text === "o") launchVibez.running = true
       }
 
@@ -349,7 +507,21 @@ Panel {
 
           Row {
             anchors.centerIn: parent
-            spacing: Style.space(14)
+            spacing: Style.space(8)
+
+            PanelActionButton {
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: "\uf074"
+              tooltipText: root.isShuffle ? "Shuffle: On" : "Shuffle: Off"
+              foreground: root.isShuffle ? Color.accent : root.dimForeground
+              hoverColor: Color.accent
+              fontFamily: root.contentFontFamily
+              fontSize: Style.font.caption
+              size: Style.space(28)
+              bordered: false
+              enabled: root.player && root.player.shuffleSupported !== false
+              onClicked: root.toggleShuffle()
+            }
 
             PanelActionButton {
               anchors.verticalCenter: parent.verticalCenter
@@ -395,15 +567,199 @@ Panel {
 
             PanelActionButton {
               anchors.verticalCenter: parent.verticalCenter
+              iconText: root.loopState === MprisLoopState.Track ? "\U000f0458" : "\uf01e"
+              tooltipText: root.loopState === MprisLoopState.Track ? "Repeat: One" : (root.loopState === MprisLoopState.Playlist ? "Repeat: All" : "Repeat: Off")
+              foreground: root.loopState !== MprisLoopState.None ? Color.accent : root.dimForeground
+              hoverColor: Color.accent
+              fontFamily: root.contentFontFamily
+              fontSize: Style.font.caption
+              size: Style.space(28)
+              bordered: false
+              enabled: root.player && root.player.loopSupported !== false
+              onClicked: root.cycleRepeat()
+            }
+
+            PanelActionButton {
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: "\uf02d"
+              tooltipText: root.showLyrics ? "Hide lyrics" : "Show lyrics"
+              foreground: root.showLyrics ? Color.accent : root.dimForeground
+              hoverColor: Color.accent
+              fontFamily: root.contentFontFamily
+              fontSize: Style.font.caption
+              size: Style.space(28)
+              bordered: false
+              enabled: root.live
+              onClicked: root.showLyrics = !root.showLyrics
+            }
+
+            PanelActionButton {
+              anchors.verticalCenter: parent.verticalCenter
               iconText: "\uf120"
               tooltipText: "Open vibez"
               foreground: root.contentForeground
               hoverColor: Color.accent
               fontFamily: root.contentFontFamily
-              fontSize: Style.font.body
+              fontSize: Style.font.caption
               size: Style.space(28)
               bordered: false
               onClicked: launchVibez.running = true
+            }
+          }
+        }
+
+        // Lyrics Expandable Section
+        Rectangle {
+          id: lyricsContainer
+          visible: root.showLyrics && root.live
+          width: parent.width
+          height: root.showLyrics ? Style.space(190) : 0
+          radius: Style.cornerRadius
+          color: root.subtleFill
+          border.width: Math.max(1, Style.space(1))
+          border.color: root.subtleBorder
+          clip: true
+
+          Item {
+            id: lyricsHeader
+            width: parent.width
+            height: Style.space(24)
+            anchors.top: parent.top
+            anchors.margins: Style.space(4)
+
+            Text {
+              anchors.left: parent.left
+              anchors.leftMargin: Style.space(8)
+              anchors.verticalCenter: parent.verticalCenter
+              text: root.lyricsSynced ? "LYRICS (SYNCED)" : (root.lyricsInstrumental ? "INSTRUMENTAL" : "LYRICS")
+              color: root.dimForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+              font.letterSpacing: 1
+            }
+
+            PanelActionButton {
+              anchors.right: parent.right
+              anchors.rightMargin: Style.space(4)
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: "\uf021"
+              tooltipText: "Reload lyrics"
+              foreground: root.dimForeground
+              hoverColor: Color.accent
+              fontFamily: root.contentFontFamily
+              fontSize: Style.font.caption
+              size: Style.space(20)
+              bordered: false
+              onClicked: root.fetchLyrics(true)
+            }
+          }
+
+          Item {
+            anchors.top: lyricsHeader.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: Style.space(6)
+
+            Text {
+              visible: root.lyricsState === "loading"
+              anchors.centerIn: parent
+              text: "Loading lyrics…"
+              color: root.dimForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.body
+            }
+
+            Text {
+              visible: root.lyricsState === "empty"
+              anchors.centerIn: parent
+              text: "No lyrics found for this track"
+              color: root.dimForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.body
+            }
+
+            Text {
+              visible: root.lyricsInstrumental
+              anchors.centerIn: parent
+              text: "♪  Instrumental  ♪"
+              color: Color.accent
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.bodyLarge
+              font.bold: true
+            }
+
+            Text {
+              visible: root.lyricsState === "error"
+              anchors.centerIn: parent
+              text: root.lyricsError || "Error loading lyrics"
+              color: root.dimForeground
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+            }
+
+            ListView {
+              id: lyricsListView
+              visible: root.lyricsState === "ready" && root.lyricsSynced && !root.lyricsInstrumental
+              anchors.fill: parent
+              clip: true
+              spacing: Style.space(8)
+              model: root.parsedLyrics
+
+              delegate: Item {
+                width: lyricsListView.width
+                height: lyricLineText.implicitHeight + Style.space(4)
+                readonly property bool isCurrent: index === root.currentLyricIndex
+
+                Text {
+                  id: lyricLineText
+                  width: parent.width
+                  text: modelData.text || "♪"
+                  textFormat: Text.PlainText
+                  horizontalAlignment: Text.AlignHCenter
+                  wrapMode: Text.Wrap
+                  font.family: root.contentFontFamily
+                  font.pixelSize: isCurrent ? Style.font.bodyLarge : Style.font.body
+                  font.bold: isCurrent
+                  color: isCurrent ? Color.accent : (index < root.currentLyricIndex ? root.dimForeground : root.contentForeground)
+                  opacity: isCurrent ? 1.0 : 0.65
+
+                  Behavior on opacity { NumberAnimation { duration: 150 } }
+                  Behavior on color { ColorAnimation { duration: 150 } }
+                }
+
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    if (root.player && modelData.time >= 0) {
+                      root.player.position = modelData.time
+                    }
+                  }
+                }
+              }
+            }
+
+            Flickable {
+              visible: root.lyricsState === "ready" && !root.lyricsSynced && !root.lyricsInstrumental && root.plainLyricsText !== ""
+              anchors.fill: parent
+              contentWidth: width
+              contentHeight: plainLyricsContent.implicitHeight
+              clip: true
+
+              Text {
+                id: plainLyricsContent
+                width: parent.width
+                text: root.plainLyricsText
+                textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                font.family: root.contentFontFamily
+                font.pixelSize: Style.font.body
+                color: root.contentForeground
+                lineHeight: 1.4
+              }
             }
           }
         }
@@ -436,6 +792,162 @@ Panel {
     if (showTitle && trackTitle) return trackTitle
     if (showArtist && trackArtist) return trackArtist
     return trackTitle || trackArtist
+  }
+
+  function onTrackChanged(): void {
+    if (!live || trackTitle === "") return
+    var key = trackTitle + "::" + trackArtist
+
+    if (notifyOnTrackChange && playing) {
+      if (lastNotifiedTrack !== key) {
+        lastNotifiedTrack = key
+        var desc = trackArtist
+        if (trackAlbum !== "") desc += " — " + trackAlbum
+        notifyProcess.execDetached(["omarchy-notification-send", "-g", "󰎆", "-u", "low", trackTitle, desc, "-t", "3500"])
+      }
+    }
+
+    if (showLyrics) {
+      fetchLyrics(false)
+    }
+  }
+
+  function toggleShuffle(): void {
+    if (player) player.shuffle = !player.shuffle
+  }
+
+  function cycleRepeat(): void {
+    if (!player) return
+    if (player.loopState === MprisLoopState.None) {
+      player.loopState = MprisLoopState.Playlist
+    } else if (player.loopState === MprisLoopState.Playlist) {
+      player.loopState = MprisLoopState.Track
+    } else {
+      player.loopState = MprisLoopState.None
+    }
+  }
+
+  function repeatStatus(): string {
+    if (!player) return "none"
+    if (player.loopState === MprisLoopState.Track) return "track"
+    if (player.loopState === MprisLoopState.Playlist) return "playlist"
+    return "none"
+  }
+
+  function fetchLyrics(force): void {
+    if (!live || trackTitle === "") {
+      lyricsState = "empty"
+      return
+    }
+    var key = trackTitle + "::" + trackArtist
+    if (!force && lyricsState === "ready" && lastLyricsTrackKey === key) return
+    lastLyricsTrackKey = key
+    lyricsState = "loading"
+    lyricsSynced = false
+    lyricsInstrumental = false
+    parsedLyrics = []
+    plainLyricsText = ""
+    currentLyricIndex = -1
+
+    fetchLyricsProc.running = false
+    var args = [
+      lyricsScript,
+      "--artist", trackArtist,
+      "--title", trackTitle,
+      "--album", trackAlbum,
+      "--duration", String(Math.round(trackLength))
+    ]
+    if (force) args.push("--no-cache")
+    fetchLyricsProc.command = args
+    Qt.callLater(function() { fetchLyricsProc.running = true })
+  }
+
+  function handleLyricsResponse(rawJson): void {
+    try {
+      var data = JSON.parse(rawJson)
+      if (!data.ok) {
+        lyricsState = "error"
+        lyricsError = data.error || "Failed to load lyrics"
+        return
+      }
+      if (data.notFound) {
+        lyricsState = "empty"
+        return
+      }
+      if (data.instrumental) {
+        lyricsInstrumental = true
+        lyricsState = "ready"
+        return
+      }
+      if (data.synced && String(data.synced).trim() !== "") {
+        var lines = parseLRC(data.synced)
+        if (lines.length > 0) {
+          parsedLyrics = lines
+          lyricsSynced = true
+          lyricsState = "ready"
+          updateActiveLyric()
+          return
+        }
+      }
+      if (data.plain && String(data.plain).trim() !== "") {
+        plainLyricsText = data.plain
+        lyricsSynced = false
+        lyricsState = "ready"
+        return
+      }
+      lyricsState = "empty"
+    } catch (e) {
+      lyricsState = "error"
+      lyricsError = "Error parsing lyrics"
+    }
+  }
+
+  function parseLRC(lrcText) {
+    var lines = String(lrcText || "").split("\n")
+    var result = []
+    var timestampRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d+))?\]/g
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i]
+      var times = []
+      var match
+      var lastIndex = 0
+      timestampRegex.lastIndex = 0
+      while ((match = timestampRegex.exec(line)) !== null) {
+        var mins = parseInt(match[1], 10)
+        var secs = parseInt(match[2], 10)
+        var msStr = match[3] || "0"
+        var ms = parseFloat("0." + msStr)
+        times.push(mins * 60 + secs + ms)
+        lastIndex = timestampRegex.lastIndex
+      }
+      var text = line.substring(lastIndex).trim()
+      if (text.length > 0 || times.length > 0) {
+        for (var t = 0; t < times.length; t++) {
+          result.push({ time: times[t], text: text })
+        }
+      }
+    }
+    result.sort(function(a, b) { return a.time - b.time })
+    return result
+  }
+
+  function updateActiveLyric(): void {
+    if (!lyricsSynced || parsedLyrics.length === 0) return
+    var pos = trackPosition
+    var found = -1
+    for (var i = 0; i < parsedLyrics.length; i++) {
+      if (parsedLyrics[i].time <= pos) {
+        found = i
+      } else {
+        break
+      }
+    }
+    if (found !== currentLyricIndex) {
+      currentLyricIndex = found
+      if (lyricsListView && found >= 0) {
+        lyricsListView.positionViewAtIndex(found, ListView.Center)
+      }
+    }
   }
 
   function formatTime(seconds) {

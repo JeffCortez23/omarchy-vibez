@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.jeffcortez23.omarchy-vibez",
   "name": "Omarchy Vibez",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "author": "Jeff Cortez",
   "license": "MIT",
   "description": "vibez Apple Music controls and now-playing status for the Omarchy status bar.",
@@ -23,10 +23,24 @@
       "showLabelOnBar": false,
       "maxLabelWidth": 180,
       "hideWhenClosed": false,
+      "notifyOnTrackChange": true,
+      "animatedIcon": true,
       "leftClick": "Open panel",
       "scrollAction": "Previous/next track"
     },
     "schema": [
+      {
+        "key": "notifyOnTrackChange",
+        "type": "boolean",
+        "label": "Show toast notification when track changes",
+        "defaultValue": true
+      },
+      {
+        "key": "animatedIcon",
+        "type": "boolean",
+        "label": "Show animated equalizer icon when playing",
+        "defaultValue": true
+      },
       {
         "key": "showTitle",
         "type": "boolean",

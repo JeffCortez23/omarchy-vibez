@@ -13,14 +13,18 @@ Apple Music from [`vibez`](https://github.com/simonepelosi/vibez), seamlessly in
 ## ✨ Features
 
 - 🎵 **Now-Playing Status**: Displays track title, artist, album, and live playback status in the Omarchy bar.
+- 📊 **Animated Equalizer Icon**: Dynamic pulsing equalizer bars in the status bar while playing.
+- 🔀 **Shuffle & Repeat Modes**: One-click toggles for Shuffle (`On`/`Off`) and Repeat (`None`/`Playlist`/`Track`).
+- 📜 **Synced Lyrics Viewer**: Expandable lyrics view powered by LRCLIB with real-time autoscrolling and click-to-seek.
+- 🔔 **Track Change Notifications**: Native Omarchy OSD toast notifications whenever songs change.
 - 🖼️ **Album Art & Metadata**: Clean popup with album cover preview, title, artist, and album name.
 - ⏱️ **Seekable Progress Bar**: Interactive time slider with elapsed and total duration timestamps (`mm:ss`).
-- ⏯️ **Transport Controls**: Previous, Play/Pause, Next, and Open TUI buttons.
+- ⏯️ **Transport Controls**: Previous, Play/Pause, Next, Shuffle, Repeat, Lyrics, and Open TUI buttons.
 - 🔄 **Mouse Wheel Track Switching**: Scroll on the bar icon to skip forward or backward between tracks.
 - ⚡ **IPC Support**: Full CLI and keybind control via `omarchy ipc io.github.jeffcortez23.omarchy-vibez <action>`.
-- 🪟 **Persistent Terminal Session**: Uses `tmux` in the background so closing your terminal window never interrupts playback.
+- 🪟 **Persistent Supervisor**: Runs `vibez` in a managed `tmux` session with persistent logs (`~/.local/state/vibez/vibez.log`) and auto-recovery.
 - 🎨 **Adaptive Omarchy Theming**: Automatically matches your active Omarchy theme colors and typography.
-- ⚙️ **Configurable**: Optional in-bar label, customizable click actions, scroll actions, and idle hiding.
+- ⚙️ **Configurable**: In-bar label, animated icon toggle, toast toggle, click actions, scroll actions, and idle hiding.
 
 ---
 
@@ -87,22 +91,28 @@ omarchy bar put io.github.jeffcortez23.omarchy-vibez --section center
 - `Space`: Toggle play/pause.
 - `n`: Next track.
 - `p`: Previous track.
+- `s`: Toggle Shuffle mode (`On` / `Off`).
+- `r`: Cycle Repeat mode (`None` -> `Playlist` -> `Track`).
+- `y` or `l`: Toggle Lyrics viewer.
 - `o`: Open `vibez` TUI in terminal.
 - `Left` / `Right` arrow: Seek backward / forward.
 - `Esc`: Close the popup panel.
 
-### IPC & Hyprland Keybindings
-You can trigger plugin actions from custom scripts, shortcuts, or your `~/.config/hypr/bindings.lua`:
+### IPC & Keybindings
+You can trigger plugin actions from custom scripts, shortcuts, or your window manager:
 
 | Command | Action |
 | :--- | :--- |
-| `omarchy shell io.github.jeffcortez23.omarchy-vibez toggle` | Open / close the popup panel |
-| `omarchy shell io.github.jeffcortez23.omarchy-vibez playpause` | Toggle play / pause |
-| `omarchy shell io.github.jeffcortez23.omarchy-vibez next` | Next track |
-| `omarchy shell io.github.jeffcortez23.omarchy-vibez previous` | Previous track |
-| `omarchy shell io.github.jeffcortez23.omarchy-vibez launch` | Open / attach to `vibez` TUI in tmux |
-| `omarchy shell io.github.jeffcortez23.omarchy-vibez status` | Output playback state (`playing`, `paused`, `stopped`) |
-| `omarchy shell io.github.jeffcortez23.omarchy-vibez track` | Output current track title and artist |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez toggle` | Open / close the popup panel |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez playpause` | Toggle play / pause |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez next` | Next track |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez previous` | Previous track |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez shuffle` | Toggle shuffle mode |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez repeat` | Cycle repeat mode |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez lyrics` | Toggle lyrics view |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez launch` | Open / attach to `vibez` TUI |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez status` | Output playback state (`playing`, `paused`, `stopped`) |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez track` | Output current track title and artist |
 
 ---
 
@@ -116,6 +126,8 @@ You can customize the widget behavior in `~/.config/omarchy/shell.json` or via `
 | `showArtist` | `boolean` | `true` | Show artist in tooltip and panel |
 | `showLabelOnBar` | `boolean` | `false` | Display track title & artist directly on the status bar |
 | `maxLabelWidth` | `number` | `180` | Maximum pixel width for in-bar text label |
+| `animatedIcon` | `boolean` | `true` | Show animated equalizer bars when playing |
+| `notifyOnTrackChange` | `boolean` | `true` | Show toast notification when track changes |
 | `hideWhenClosed` | `boolean` | `false` | Hide widget when `vibez` is not running |
 | `leftClick` | `string` | `"Open panel"` | Left click action (`"Open panel"` or `"Play/pause"`) |
 | `scrollAction` | `string` | `"Previous/next track"` | Scroll action (`"Previous/next track"` or `"Disabled"`) |
