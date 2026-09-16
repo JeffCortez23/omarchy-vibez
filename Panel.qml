@@ -706,7 +706,7 @@ Panel {
               text: "♪  Instrumental  ♪"
               color: Color.accent
               font.family: root.contentFontFamily
-              font.pixelSize: Style.font.bodyLarge
+              font.pixelSize: Style.font.heading
               font.bold: true
             }
 
@@ -740,7 +740,7 @@ Panel {
                   horizontalAlignment: Text.AlignHCenter
                   wrapMode: Text.Wrap
                   font.family: root.contentFontFamily
-                  font.pixelSize: isCurrent ? Style.font.bodyLarge : Style.font.body
+                  font.pixelSize: isCurrent ? Style.font.title : Style.font.body
                   font.bold: isCurrent
                   color: isCurrent ? Color.accent : (index < root.currentLyricIndex ? root.dimForeground : root.contentForeground)
                   opacity: isCurrent ? 1.0 : 0.65
