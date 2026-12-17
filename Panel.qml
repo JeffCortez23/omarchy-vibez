@@ -237,63 +237,69 @@ Panel {
     }
   }
 
-  Component {
-    id: barContentComponent
-    Item {
-      anchors.fill: parent
-      Row {
-        anchors.centerIn: parent
-        spacing: Style.space(5)
+  readonly property bool showBarLabel: root.showLabelOnBar && root.live && root.label !== "" && !(bar && bar.vertical)
+  readonly property real renderedLabelWidth: showBarLabel ? Math.min(root.maxLabelWidth, Math.ceil(labelMetrics.width)) : 0
 
-        Loader {
-          anchors.verticalCenter: parent.verticalCenter
-          active: root.animatedIcon && root.live && root.playing
-          visible: active
-          sourceComponent: animatedEqualizerComponent
-        }
-
-        Text {
-          anchors.verticalCenter: parent.verticalCenter
-          visible: !(root.animatedIcon && root.live && root.playing)
-          text: "\uf001"
-          color: root.playing ? Color.accent : root.contentForeground
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.bar.iconFont
-        }
-
-        Text {
-          anchors.verticalCenter: parent.verticalCenter
-          text: root.label
-          textFormat: Text.PlainText
-          color: root.playing ? root.contentForeground : root.dimForeground
-          font.family: root.contentFontFamily
-          font.pixelSize: Style.font.caption
-          elide: Text.ElideRight
-          width: Math.min(root.maxLabelWidth, labelMetrics.width)
-        }
-      }
-    }
-  }
-
-  BarIconButton {
+  WidgetButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: (root.showLabelOnBar && root.live && root.label !== "")
-      ? ""
-      : ((root.animatedIcon && root.live && root.playing) ? "" : "\uf001")
+    labelVisible: false
+    hasVisualContent: true
     active: root.opened
     useActiveColor: root.playing
     foreground: root.live
       ? (root.playing ? Color.accent : root.contentForeground)
       : root.dimForeground
-    slotSize: Style.bar.iconSlot + ((root.showLabelOnBar && root.live && root.label !== "") ? Math.min(root.maxLabelWidth, labelMetrics.width + Style.space(8)) : 0)
-    iconComponent: (root.showLabelOnBar && root.live && root.label !== "")
-      ? barContentComponent
-      : ((root.animatedIcon && root.live && root.playing) ? animatedEqualizerComponent : null)
+    fixedWidth: vertical ? -1 : (root.showBarLabel ? Style.bar.iconSlot + root.renderedLabelWidth + Style.space(6) : Style.bar.iconSlot)
+    fixedHeight: vertical ? Style.bar.iconSlot : -1
     tooltipText: root.live
       ? (escapeForAutoText(root.label || root.trackTitle || root.trackArtist) || "vibez")
       : "Launch vibez"
+
+    Row {
+      anchors.centerIn: parent
+      spacing: Style.space(6)
+      scale: button.pressScale
+
+      Item {
+        width: Style.bar.iconCanvas
+        height: Style.bar.iconCanvas
+        anchors.verticalCenter: parent.verticalCenter
+
+        Loader {
+          anchors.centerIn: parent
+          active: root.animatedIcon && root.live && root.playing
+          visible: active
+          sourceComponent: animatedEqualizerComponent
+        }
+
+        OpticalGlyph {
+          anchors.fill: parent
+          visible: !(root.animatedIcon && root.live && root.playing)
+          text: "\uf001"
+          fontFamily: root.contentFontFamily
+          fontSize: Style.bar.iconFont
+          paintedSize: Style.bar.iconSize
+          color: root.live
+            ? (root.playing ? Color.accent : root.contentForeground)
+            : root.dimForeground
+        }
+      }
+
+      Text {
+        visible: root.showBarLabel
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.label
+        textFormat: Text.PlainText
+        color: root.playing ? root.contentForeground : root.dimForeground
+        font.family: root.contentFontFamily
+        font.pixelSize: Style.font.caption
+        renderType: Text.NativeRendering
+        elide: Text.ElideRight
+        width: root.renderedLabelWidth
+      }
+    }
 
     onPressed: function(buttonCode) {
       if (!root.live) {
