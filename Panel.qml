@@ -122,10 +122,6 @@ Panel {
   }
 
   Process {
-    id: notifyProcess
-  }
-
-  Process {
     id: fetchLyricsProc
     stdout: SplitParser {
       splitMarker: "\n"
@@ -729,14 +725,8 @@ Panel {
     try {
       if (bar && bar.shell && typeof bar.shell.summon === "function") {
         bar.shell.summon("omarchy.osd", payload)
-        return
       }
     } catch (e) {}
-    notifyProcess.execDetached([
-      "quickshell", "-p", "/usr/share/omarchy/shell",
-      "ipc", "call", "shell", "summon",
-      "omarchy.osd", payload
-    ])
   }
 
   function onTrackChanged(): void {

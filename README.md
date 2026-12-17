@@ -159,19 +159,20 @@ omarchy bar set io.github.jeffcortez23.vibez hideWhenClosed true --json
 
 ```bash
 # Attach to the running session from any terminal:
-tmux attach-session -t vibez
+tmux -L omarchy-vibez attach-session -t vibez
 
 # Or launch it directly from the widget or IPC:
 quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez launch
 ```
 
+- **Dedicated `tmux` Socket**: Runs on its own isolated socket (`-L omarchy-vibez`) so it never collides with or terminates sessions on your default `tmux` server.
 - **Systemd Session Isolation**: The background session is launched via `systemd-run --user --unit=omarchy-vibez-session`. Closing terminal windows (Ghostty, Alacritty, Kitty, Foot) only detaches from the session without killing the process tree or stopping music.
 - **Supervisor & Auto-Recovery**: The `scripts/vibez-supervisor.sh` process runs `vibez` with automatic recovery on unexpected exits while logging output cleanly to `~/.local/state/vibez/vibez.log`.
 - **Exiting**: To completely exit `vibez`, press `:q` inside the TUI or stop the background session:
   ```bash
   systemctl --user stop omarchy-vibez-session
   # or
-  tmux kill-session -t vibez
+  tmux -L omarchy-vibez kill-session -t vibez
   ```
 
 ---
@@ -213,8 +214,8 @@ Removing the plugin deletes its checkout from `~/.config/omarchy/plugins/` and r
   ```
 - **Check active tmux session**:
   ```bash
-  tmux ls
-  tmux attach -t vibez
+  tmux -L omarchy-vibez ls
+  tmux -L omarchy-vibez attach -t vibez
   ```
 - **Reload shell plugins cache**:
   ```bash
