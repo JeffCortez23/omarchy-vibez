@@ -11,7 +11,6 @@ import json
 import os
 import re
 import stat
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -123,11 +122,6 @@ def open_secure_cache_dir(cache_path: str) -> int | None:
     """Open cache directory returning an owner-checked no-follow directory file descriptor."""
     try:
         os.makedirs(cache_path, mode=0o700, exist_ok=True)
-        # Pre-check that path is a directory and not a symlink owned by current user
-        st_l = os.lstat(cache_path)
-        if stat.S_ISLNK(st_l.st_mode) or not stat.S_ISDIR(st_l.st_mode) or st_l.st_uid != os.getuid():
-            return None
-
         flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
         dir_fd = os.open(cache_path, flags)
         st = os.fstat(dir_fd)
@@ -135,7 +129,6 @@ def open_secure_cache_dir(cache_path: str) -> int | None:
             os.close(dir_fd)
             return None
 
-        # Enforce owner-only permissions (0700)
         if (st.st_mode & 0o077) != 0:
             os.fchmod(dir_fd, 0o700)
         return dir_fd

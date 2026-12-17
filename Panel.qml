@@ -37,10 +37,23 @@ Panel {
   readonly property string trackTitle: live ? stripTags(player.trackTitle) : ""
   readonly property string trackArtist: live ? stripTags(player.trackArtist) : ""
   readonly property string trackAlbum: live ? stripTags(player.trackAlbum) : ""
+  readonly property string trackKey: live && trackTitle !== "" ? (trackTitle + "::" + trackArtist) : ""
   readonly property string artUrl: live ? sanitizeArtUrl(player.trackArtUrl || player.artUrl) : ""
   readonly property string label: barLabel()
   readonly property real trackLength: live ? Math.max(0, Number(player.length || 0)) : 0
   readonly property real trackPosition: live ? Math.max(0, Number(player.position || 0)) : 0
+
+  readonly property string launcherScript: resolveLocalScript("scripts/launch-vibez.sh")
+  readonly property string lyricsScript: resolveLocalScript("scripts/get-lyrics.py")
+
+  readonly property color contentForeground: bar ? bar.barForeground : Color.foreground
+  readonly property color dimForeground: Qt.darker(contentForeground, 1.55)
+  readonly property color subtleFill: Style.normalFillFor(contentForeground, Color.accent)
+  readonly property color subtleBorder: Style.normalBorderFor(contentForeground, Color.accent)
+  readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property bool shown: live || !hideWhenClosed
+  readonly property bool showBarLabel: showLabelOnBar && live && label !== "" && !(bar && bar.vertical)
+  readonly property real renderedLabelWidth: showBarLabel ? Math.min(maxLabelWidth, Math.ceil(labelMetrics.width)) : 0
 
   property string lastNotifiedTrack: ""
   property bool initialTrackSet: false
@@ -55,26 +68,25 @@ Panel {
   property int currentLyricIndex: -1
   property string lastLyricsTrackKey: ""
 
-  readonly property string launcherScript: {
-    var url = String(Qt.resolvedUrl("scripts/launch-vibez.sh"))
-    return url.indexOf("file://") === 0 ? url.substring(7) : url
+  readonly property string lyricsStatusText: {
+    if (lyricsState === "loading") return "Loading lyrics…"
+    if (lyricsState === "empty") return "No lyrics found for this track"
+    if (lyricsState === "error") return lyricsError || "Error loading lyrics"
+    return ""
   }
-
-  readonly property string lyricsScript: {
-    var url = String(Qt.resolvedUrl("scripts/get-lyrics.py"))
-    return url.indexOf("file://") === 0 ? url.substring(7) : url
-  }
-
-  readonly property color contentForeground: bar ? bar.barForeground : Color.foreground
-  readonly property color dimForeground: Qt.darker(contentForeground, 1.55)
-  readonly property color subtleFill: Style.normalFillFor(contentForeground, Color.accent)
-  readonly property color subtleBorder: Style.normalBorderFor(contentForeground, Color.accent)
-  readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property bool shown: live || !hideWhenClosed
 
   visible: shown
   implicitWidth: shown ? button.implicitWidth : 0
   implicitHeight: shown ? button.implicitHeight : 0
+
+  component TransportButton: PanelActionButton {
+    anchors.verticalCenter: parent.verticalCenter
+    hoverColor: Color.accent
+    fontFamily: root.contentFontFamily
+    fontSize: Style.font.caption
+    size: Style.space(28)
+    bordered: false
+  }
 
   Timer {
     interval: 1000
@@ -91,8 +103,7 @@ Panel {
     if (root.opened && root.showLyrics) root.fetchLyrics(false)
   }
 
-  onTrackTitleChanged: onTrackChanged()
-  onTrackArtistChanged: onTrackChanged()
+  onTrackKeyChanged: onTrackChanged()
 
   onTrackPositionChanged: {
     if (root.showLyrics && root.lyricsSynced && root.parsedLyrics.length > 0) {
@@ -101,9 +112,7 @@ Panel {
   }
 
   onShowLyricsChanged: {
-    if (root.showLyrics) {
-      root.fetchLyrics(false)
-    }
+    if (root.showLyrics) root.fetchLyrics(false)
   }
 
   Process {
@@ -119,9 +128,7 @@ Panel {
     id: fetchLyricsProc
     stdout: SplitParser {
       splitMarker: "\n"
-      onRead: function(line) {
-        root.handleLyricsResponse(line)
-      }
+      onRead: function(line) { root.handleLyricsResponse(line) }
     }
   }
 
@@ -140,11 +147,11 @@ Panel {
     function album(): string { return root.trackAlbum }
     function play(): string { if (root.player && root.player.canPlay) root.player.play(); return "ok" }
     function pause(): string { if (root.player && root.player.canPause) root.player.pause(); return "ok" }
-    function playpause(): string { if (root.player) root.player.togglePlaying(); return "ok" }
-    function next(): string { root.pendingOsdDirection = "media-next"; if (root.player && root.player.canGoNext) root.player.next(); return "ok" }
-    function previous(): string { root.pendingOsdDirection = "media-previous"; if (root.player && root.player.canGoPrevious) root.player.previous(); return "ok" }
-    function shuffle(): string { if (root.player) root.toggleShuffle(); return root.isShuffle ? "on" : "off" }
-    function repeat(): string { if (root.player) root.cycleRepeat(); return root.repeatStatus() }
+    function playpause(): string { root.togglePlayPause(); return "ok" }
+    function next(): string { root.skipNext(); return "ok" }
+    function previous(): string { root.skipPrevious(); return "ok" }
+    function shuffle(): string { root.toggleShuffle(); return root.isShuffle ? "on" : "off" }
+    function repeat(): string { root.cycleRepeat(); return root.repeatStatus() }
     function lyrics(): string { root.showLyrics = !root.showLyrics; return root.showLyrics ? "on" : "off" }
     function launch(): string { launchVibez.running = true; return "ok" }
   }
@@ -170,75 +177,33 @@ Panel {
         anchors.centerIn: parent
         spacing: Style.space(2)
 
-        Rectangle {
-          width: Math.max(2, Style.space(2))
-          height: eqItem.active ? Math.max(3, Style.space(12)) : Math.max(2, Style.space(3))
-          radius: 1
-          color: eqItem.barColor
-          anchors.bottom: parent.bottom
+        Repeater {
+          model: [
+            { init: 12, a: 4, b: 13, c: 6, d1: 320, d2: 400, d3: 280 },
+            { init: 8,  a: 14, b: 3, c: 11, d1: 420, d2: 340, d3: 450 },
+            { init: 14, a: 5, b: 14, c: 7, d1: 380, d2: 310, d3: 420 },
+            { init: 6,  a: 12, b: 4, c: 10, d1: 450, d2: 350, d3: 390 }
+          ]
 
-          SequentialAnimation on height {
-            running: eqItem.active
-            loops: Animation.Infinite
-            NumberAnimation { to: Style.space(4); duration: 320; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: Style.space(13); duration: 400; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: Style.space(6); duration: 280; easing.type: Easing.InOutQuad }
-          }
-        }
+          Rectangle {
+            width: Math.max(2, Style.space(2))
+            height: eqItem.active ? Math.max(3, Style.space(modelData.init)) : Math.max(2, Style.space(3))
+            radius: 1
+            color: eqItem.barColor
+            anchors.bottom: parent.bottom
 
-        Rectangle {
-          width: Math.max(2, Style.space(2))
-          height: eqItem.active ? Math.max(3, Style.space(8)) : Math.max(2, Style.space(3))
-          radius: 1
-          color: eqItem.barColor
-          anchors.bottom: parent.bottom
-
-          SequentialAnimation on height {
-            running: eqItem.active
-            loops: Animation.Infinite
-            NumberAnimation { to: Style.space(14); duration: 420; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: Style.space(3); duration: 340; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: Style.space(11); duration: 450; easing.type: Easing.InOutQuad }
-          }
-        }
-
-        Rectangle {
-          width: Math.max(2, Style.space(2))
-          height: eqItem.active ? Math.max(3, Style.space(14)) : Math.max(2, Style.space(3))
-          radius: 1
-          color: eqItem.barColor
-          anchors.bottom: parent.bottom
-
-          SequentialAnimation on height {
-            running: eqItem.active
-            loops: Animation.Infinite
-            NumberAnimation { to: Style.space(5); duration: 380; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: Style.space(14); duration: 310; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: Style.space(7); duration: 420; easing.type: Easing.InOutQuad }
-          }
-        }
-
-        Rectangle {
-          width: Math.max(2, Style.space(2))
-          height: eqItem.active ? Math.max(3, Style.space(6)) : Math.max(2, Style.space(3))
-          radius: 1
-          color: eqItem.barColor
-          anchors.bottom: parent.bottom
-
-          SequentialAnimation on height {
-            running: eqItem.active
-            loops: Animation.Infinite
-            NumberAnimation { to: Style.space(12); duration: 450; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: Style.space(4); duration: 350; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: Style.space(10); duration: 390; easing.type: Easing.InOutQuad }
+            SequentialAnimation on height {
+              running: eqItem.active
+              loops: Animation.Infinite
+              NumberAnimation { to: Style.space(modelData.a); duration: modelData.d1; easing.type: Easing.InOutQuad }
+              NumberAnimation { to: Style.space(modelData.b); duration: modelData.d2; easing.type: Easing.InOutQuad }
+              NumberAnimation { to: Style.space(modelData.c); duration: modelData.d3; easing.type: Easing.InOutQuad }
+            }
           }
         }
       }
     }
   }
-
-  readonly property bool showBarLabel: root.showLabelOnBar && root.live && root.label !== "" && !(bar && bar.vertical)
-  readonly property real renderedLabelWidth: showBarLabel ? Math.min(root.maxLabelWidth, Math.ceil(labelMetrics.width)) : 0
 
   WidgetButton {
     id: button
@@ -281,9 +246,7 @@ Panel {
           fontFamily: root.contentFontFamily
           fontSize: Style.bar.iconFont
           paintedSize: Style.bar.iconSize
-          color: root.live
-            ? (root.playing ? Color.accent : root.contentForeground)
-            : root.dimForeground
+          color: button.foreground
         }
       }
 
@@ -306,25 +269,19 @@ Panel {
         launchVibez.running = true
         return
       }
-
       if ((buttonCode === Qt.LeftButton && !root.panelOnLeft) ||
           buttonCode === Qt.MiddleButton ||
           buttonCode === Qt.RightButton) {
-        root.player.togglePlaying()
+        root.togglePlayPause()
       } else {
         root.toggle()
       }
     }
 
     onWheelMoved: function(delta) {
-      if (root.scrollAction === "Disabled" || !root.live || !root.player) return
-      if (delta > 0 && root.player.canGoNext) {
-        root.pendingOsdDirection = "media-next"
-        root.player.next()
-      } else if (delta < 0 && root.player.canGoPrevious) {
-        root.pendingOsdDirection = "media-previous"
-        root.player.previous()
-      }
+      if (root.scrollAction === "Disabled" || !root.live) return
+      if (delta > 0) root.skipNext()
+      else if (delta < 0) root.skipPrevious()
     }
   }
 
@@ -344,28 +301,18 @@ Panel {
       anchors.fill: parent
 
       onMoveRequested: function(dx, dy) {
-        if (dx > 0 && root.player && root.player.canGoNext) {
-          root.pendingOsdDirection = "media-next"
-          root.player.next()
-        } else if (dx < 0 && root.player && root.player.canGoPrevious) {
-          root.pendingOsdDirection = "media-previous"
-          root.player.previous()
-        }
+        if (dx > 0) root.skipNext()
+        else if (dx < 0) root.skipPrevious()
       }
-      onActivateRequested: if (root.player) root.player.togglePlaying()
+      onActivateRequested: root.togglePlayPause()
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(text) {
-        if (text === " " && root.player) root.player.togglePlaying()
-        else if (text === "n" && root.player && root.player.canGoNext) {
-          root.pendingOsdDirection = "media-next"
-          root.player.next()
-        } else if (text === "p" && root.player && root.player.canGoPrevious) {
-          root.pendingOsdDirection = "media-previous"
-          root.player.previous()
-        }
-        else if (text === "s" && root.player) root.toggleShuffle()
-        else if (text === "r" && root.player) root.cycleRepeat()
+        if (text === " ") root.togglePlayPause()
+        else if (text === "n") root.skipNext()
+        else if (text === "p") root.skipPrevious()
+        else if (text === "s") root.toggleShuffle()
+        else if (text === "r") root.cycleRepeat()
         else if ((text === "y" || text === "l") && root.live) root.showLyrics = !root.showLyrics
         else if (text === "o") launchVibez.running = true
       }
@@ -529,112 +476,67 @@ Panel {
             anchors.centerIn: parent
             spacing: Style.space(8)
 
-            PanelActionButton {
-              anchors.verticalCenter: parent.verticalCenter
+            TransportButton {
               iconText: "\uf074"
               tooltipText: root.isShuffle ? "Shuffle: On" : "Shuffle: Off"
               foreground: root.isShuffle ? Color.accent : root.dimForeground
-              hoverColor: Color.accent
-              fontFamily: root.contentFontFamily
-              fontSize: Style.font.caption
-              size: Style.space(28)
-              bordered: false
               enabled: root.player && root.player.shuffleSupported !== false
               onClicked: root.toggleShuffle()
             }
 
-            PanelActionButton {
-              anchors.verticalCenter: parent.verticalCenter
+            TransportButton {
               iconText: "\uf048"
               tooltipText: "Previous track"
               foreground: root.contentForeground
-              hoverColor: Color.accent
-              fontFamily: root.contentFontFamily
               fontSize: Style.font.body
-              size: Style.space(28)
-              bordered: false
               enabled: root.player && root.player.canGoPrevious
-              onClicked: {
-                root.pendingOsdDirection = "media-previous"
-                root.player.previous()
-              }
+              onClicked: root.skipPrevious()
             }
 
-            PanelActionButton {
-              anchors.verticalCenter: parent.verticalCenter
+            TransportButton {
               iconText: root.playing ? "\uf04c" : "\uf04b"
               tooltipText: root.playing ? "Pause" : "Play"
               foreground: Color.accent
-              hoverColor: Color.accent
-              fontFamily: root.contentFontFamily
               fontSize: Style.font.iconLarge
               size: Style.space(34)
-              bordered: false
               enabled: root.player && (root.player.canTogglePlaying || root.player.canPlay || root.player.canPause || root.player.canControl)
-              onClicked: root.player.togglePlaying()
+              onClicked: root.togglePlayPause()
             }
 
-            PanelActionButton {
-              anchors.verticalCenter: parent.verticalCenter
+            TransportButton {
               iconText: "\uf051"
               tooltipText: "Next track"
               foreground: root.contentForeground
-              hoverColor: Color.accent
-              fontFamily: root.contentFontFamily
               fontSize: Style.font.body
-              size: Style.space(28)
-              bordered: false
               enabled: root.player && root.player.canGoNext
-              onClicked: {
-                root.pendingOsdDirection = "media-next"
-                root.player.next()
-              }
+              onClicked: root.skipNext()
             }
 
-            PanelActionButton {
-              anchors.verticalCenter: parent.verticalCenter
+            TransportButton {
               iconText: root.loopState === MprisLoopState.Track ? "\U000f0458" : "\uf01e"
               tooltipText: root.loopState === MprisLoopState.Track ? "Repeat: One" : (root.loopState === MprisLoopState.Playlist ? "Repeat: All" : "Repeat: Off")
               foreground: root.loopState !== MprisLoopState.None ? Color.accent : root.dimForeground
-              hoverColor: Color.accent
-              fontFamily: root.contentFontFamily
-              fontSize: Style.font.caption
-              size: Style.space(28)
-              bordered: false
               enabled: root.player && root.player.loopSupported !== false
               onClicked: root.cycleRepeat()
             }
 
-            PanelActionButton {
-              anchors.verticalCenter: parent.verticalCenter
+            TransportButton {
               iconText: "\uf02d"
               tooltipText: root.showLyrics ? "Hide lyrics" : "Show lyrics"
               foreground: root.showLyrics ? Color.accent : root.dimForeground
-              hoverColor: Color.accent
-              fontFamily: root.contentFontFamily
-              fontSize: Style.font.caption
-              size: Style.space(28)
-              bordered: false
               enabled: root.live
               onClicked: root.showLyrics = !root.showLyrics
             }
 
-            PanelActionButton {
-              anchors.verticalCenter: parent.verticalCenter
+            TransportButton {
               iconText: "\uf120"
               tooltipText: "Open vibez"
               foreground: root.contentForeground
-              hoverColor: Color.accent
-              fontFamily: root.contentFontFamily
-              fontSize: Style.font.caption
-              size: Style.space(28)
-              bordered: false
               onClicked: launchVibez.running = true
             }
           }
         }
 
-        // Lyrics Expandable Section
         Rectangle {
           id: lyricsContainer
           visible: root.showLyrics && root.live
@@ -665,18 +567,13 @@ Panel {
               font.letterSpacing: 1
             }
 
-            PanelActionButton {
+            TransportButton {
               anchors.right: parent.right
               anchors.rightMargin: Style.space(4)
-              anchors.verticalCenter: parent.verticalCenter
               iconText: "\uf021"
               tooltipText: "Reload lyrics"
               foreground: root.dimForeground
-              hoverColor: Color.accent
-              fontFamily: root.contentFontFamily
-              fontSize: Style.font.caption
               size: Style.space(20)
-              bordered: false
               onClicked: root.fetchLyrics(true)
             }
           }
@@ -689,21 +586,12 @@ Panel {
             anchors.margins: Style.space(6)
 
             Text {
-              visible: root.lyricsState === "loading"
+              visible: root.lyricsStatusText !== ""
               anchors.centerIn: parent
-              text: "Loading lyrics…"
+              text: root.lyricsStatusText
               color: root.dimForeground
               font.family: root.contentFontFamily
-              font.pixelSize: Style.font.body
-            }
-
-            Text {
-              visible: root.lyricsState === "empty"
-              anchors.centerIn: parent
-              text: "No lyrics found for this track"
-              color: root.dimForeground
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.body
+              font.pixelSize: root.lyricsState === "error" ? Style.font.caption : Style.font.body
             }
 
             Text {
@@ -714,15 +602,6 @@ Panel {
               font.family: root.contentFontFamily
               font.pixelSize: Style.font.heading
               font.bold: true
-            }
-
-            Text {
-              visible: root.lyricsState === "error"
-              anchors.centerIn: parent
-              text: root.lyricsError || "Error loading lyrics"
-              color: root.dimForeground
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.caption
             }
 
             ListView {
@@ -793,6 +672,11 @@ Panel {
     }
   }
 
+  function resolveLocalScript(relPath) {
+    var url = String(Qt.resolvedUrl(relPath))
+    return url.indexOf("file://") === 0 ? url.substring(7) : url
+  }
+
   function findVibez() {
     for (var i = 0; i < players.length; i++) {
       var candidate = players[i]
@@ -803,7 +687,6 @@ Panel {
       if (identity === "vibez" ||
           desktopEntry === "io.github.simonepelosi.vibez" ||
           desktopEntry === "vibez" ||
-          busName.indexOf("org.mpris.mediaplayer2.vibez") !== -1 ||
           busName.indexOf(".vibez") !== -1) {
         return candidate
       }
@@ -812,68 +695,69 @@ Panel {
   }
 
   function barLabel() {
-    if (!live) return ""
-    if (!showTitle && !showArtist) return ""
+    if (!live || (!showTitle && !showArtist)) return ""
     if (showTitle && showArtist && trackTitle && trackArtist) return trackTitle + " - " + trackArtist
     if (showTitle && trackTitle) return trackTitle
     if (showArtist && trackArtist) return trackArtist
     return trackTitle || trackArtist
   }
 
+  function togglePlayPause(): void {
+    if (player) player.togglePlaying()
+  }
+
+  function skipNext(): void {
+    if (!player || !player.canGoNext) return
+    pendingOsdDirection = "media-next"
+    player.next()
+  }
+
+  function skipPrevious(): void {
+    if (!player || !player.canGoPrevious) return
+    pendingOsdDirection = "media-previous"
+    player.previous()
+  }
+
   function showOsdMessage(iconName, text): void {
-    if (!text || text === "") return
+    if (!text) return
     var payload = JSON.stringify({
       icon: iconName || "media-next",
       message: text,
       duration: "2500"
     })
-    var summoned = false
     try {
       if (bar && bar.shell && typeof bar.shell.summon === "function") {
-        summoned = (bar.shell.summon("omarchy.osd", payload) === "ok") || true
+        bar.shell.summon("omarchy.osd", payload)
+        return
       }
     } catch (e) {}
-    if (!summoned) {
-      notifyProcess.execDetached([
-        "quickshell", "-p", "/usr/share/omarchy/shell",
-        "ipc", "call", "shell", "summon",
-        "omarchy.osd", payload
-      ])
-    }
-  }
-
-  function updateOsdTrack(iconName): void {
-    if (!live || trackTitle === "") return
-    var msg = trackTitle
-    if (trackArtist !== "") msg += " - " + trackArtist
-    showOsdMessage(iconName || pendingOsdDirection, msg)
+    notifyProcess.execDetached([
+      "quickshell", "-p", "/usr/share/omarchy/shell",
+      "ipc", "call", "shell", "summon",
+      "omarchy.osd", payload
+    ])
   }
 
   function onTrackChanged(): void {
-    if (!live || trackTitle === "") return
-    var key = trackTitle + "::" + trackArtist
+    if (!live || trackKey === "") return
 
     if (!initialTrackSet) {
       initialTrackSet = true
-      lastNotifiedTrack = key
-    } else if (notifyOnTrackChange) {
-      if (lastNotifiedTrack !== key) {
-        lastNotifiedTrack = key
-        updateOsdTrack(pendingOsdDirection)
-        pendingOsdDirection = "media-next"
-      }
+      lastNotifiedTrack = trackKey
+    } else if (notifyOnTrackChange && lastNotifiedTrack !== trackKey) {
+      lastNotifiedTrack = trackKey
+      var msg = trackArtist ? (trackTitle + " - " + trackArtist) : trackTitle
+      showOsdMessage(pendingOsdDirection, msg)
+      pendingOsdDirection = "media-next"
     }
 
-    if (showLyrics) {
-      fetchLyrics(false)
-    }
+    if (showLyrics) fetchLyrics(false)
   }
 
   function toggleShuffle(): void {
-    if (player) {
-      player.shuffle = !player.shuffle
-      showOsdMessage("media", player.shuffle ? "Shuffle: On" : "Shuffle: Off")
-    }
+    if (!player) return
+    player.shuffle = !player.shuffle
+    showOsdMessage("media", player.shuffle ? "Shuffle: On" : "Shuffle: Off")
   }
 
   function cycleRepeat(): void {
@@ -898,13 +782,12 @@ Panel {
   }
 
   function fetchLyrics(force): void {
-    if (!live || trackTitle === "") {
+    if (!live || trackKey === "") {
       lyricsState = "empty"
       return
     }
-    var key = trackTitle + "::" + trackArtist
-    if (!force && lyricsState === "ready" && lastLyricsTrackKey === key) return
-    lastLyricsTrackKey = key
+    if (!force && lyricsState === "ready" && lastLyricsTrackKey === trackKey) return
+    lastLyricsTrackKey = trackKey
     lyricsState = "loading"
     lyricsSynced = false
     lyricsInstrumental = false
@@ -978,8 +861,7 @@ Panel {
       while ((match = timestampRegex.exec(line)) !== null) {
         var mins = parseInt(match[1], 10)
         var secs = parseInt(match[2], 10)
-        var msStr = match[3] || "0"
-        var ms = parseFloat("0." + msStr)
+        var ms = parseFloat("0." + (match[3] || "0"))
         times.push(mins * 60 + secs + ms)
         lastIndex = timestampRegex.lastIndex
       }
@@ -997,12 +879,16 @@ Panel {
   function updateActiveLyric(): void {
     if (!lyricsSynced || parsedLyrics.length === 0) return
     var pos = trackPosition
+    var lo = 0
+    var hi = parsedLyrics.length - 1
     var found = -1
-    for (var i = 0; i < parsedLyrics.length; i++) {
-      if (parsedLyrics[i].time <= pos) {
-        found = i
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1
+      if (parsedLyrics[mid].time <= pos) {
+        found = mid
+        lo = mid + 1
       } else {
-        break
+        hi = mid - 1
       }
     }
     if (found !== currentLyricIndex) {
@@ -1028,40 +914,30 @@ Panel {
 
   function escapeForAutoText(raw) {
     if (raw === null || raw === undefined) return ""
-    var str = stripTags(raw)
-    return str.replace(/&/g, "&amp;")
-              .replace(/</g, "&lt;")
-              .replace(/>/g, "&gt;")
-              .replace(/"/g, "&quot;")
-              .replace(/'/g, "&#39;")
+    return stripTags(raw)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
   }
 
   function sanitizeArtUrl(rawUrl) {
     if (rawUrl === null || rawUrl === undefined) return ""
     var url = String(rawUrl).trim()
-    if (url === "") return ""
+    if (!url.startsWith("https://")) return ""
 
-    try {
-      if (!url.startsWith("https://")) return ""
+    var match = url.match(/^https:\/\/([a-zA-Z0-9.\-_]+)(?::[0-9]+)?(\/[^\s<>"'{}|\\^`]*)?$/)
+    if (!match || !match[1]) return ""
 
-      var match = url.match(/^https:\/\/([a-zA-Z0-9.\-_]+)(?::[0-9]+)?(\/[^\s<>"'{}|\\^`]*)?$/)
-      if (!match || !match[1]) return ""
+    var host = match[1].toLowerCase()
+    if (host.indexOf("..") !== -1 || host.startsWith(".") || host.endsWith(".")) return ""
 
-      var host = match[1].toLowerCase()
-      if (host.indexOf("..") !== -1 || host.startsWith(".") || host.endsWith(".")) return ""
-
-      // Whitelist strictly to Apple Music / iTunes CDN domains with dot-boundary checks
-      var allowedApexDomains = ["mzstatic.com", "apple.com", "icloud.com", "mzstatic.akadns.net"]
-      for (var i = 0; i < allowedApexDomains.length; i++) {
-        var apex = allowedApexDomains[i]
-        if (host === apex || host.endsWith("." + apex)) {
-          return url
-        }
-      }
-
-      return ""
-    } catch (e) {
-      return ""
+    var allowedApexDomains = ["mzstatic.com", "apple.com", "icloud.com", "mzstatic.akadns.net"]
+    for (var i = 0; i < allowedApexDomains.length; i++) {
+      var apex = allowedApexDomains[i]
+      if (host === apex || host.endsWith("." + apex)) return url
     }
+    return ""
   }
 }
