@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.0] - 2026-12-17
+
+### Changed
+- Migrated plugin ID to `io.github.jeffcortez23.vibez` for Omarchy 4.5+ / Qt 6.12 marketplace compatibility.
+- Qualified all palette references with `Commons.Color.*` (`import qs.Commons as Commons`) for Qt 6.12 compatibility.
+- Switched bar button rendering from `BarIconButton` `iconComponent` to `WidgetButton` + `OpticalGlyph` so track title & artist labels (`showLabelOnBar`) render crisply without scaling down.
+- Optimized `Panel.qml` by consolidating equalizer bars (`Repeater`), transport buttons (`TransportButton`), skip/play-pause handlers, track-change signal, and binary search for synced lyrics.
+- Cleaned up `scripts/launch-vibez.sh`, `scripts/vibez-supervisor.sh`, `scripts/get-lyrics.py`, and `scripts/check-prereqs.sh` for `vibez 2.x` (removed obsolete `vibez-helper` references and respected clean `:q` exits).
+
+### Security
+- Bounded LRCLIB HTTP response and streaming gzip decompression to 512 KiB in `scripts/get-lyrics.py`.
+- Secured lyric cache reads and atomic writes using owner-checked `O_DIRECTORY | O_NOFOLLOW` descriptors.
+
+---
+
 ## [0.2.0] - 2026-09-11
 
 ### Added

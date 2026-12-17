@@ -4,12 +4,13 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Panel {
   id: root
-  moduleName: "io.github.jeffcortez23.omarchy-vibez"
-  ipcTarget: "io.github.jeffcortez23.omarchy-vibez"
+  moduleName: "io.github.jeffcortez23.vibez"
+  ipcTarget: "io.github.jeffcortez23.vibez"
   manageIpc: false
 
   readonly property bool showTitle: setting("showTitle", true) !== false
@@ -46,10 +47,10 @@ Panel {
   readonly property string launcherScript: resolveLocalScript("scripts/launch-vibez.sh")
   readonly property string lyricsScript: resolveLocalScript("scripts/get-lyrics.py")
 
-  readonly property color contentForeground: bar ? bar.barForeground : Color.foreground
+  readonly property color contentForeground: bar ? bar.barForeground : Commons.Color.foreground
   readonly property color dimForeground: Qt.darker(contentForeground, 1.55)
-  readonly property color subtleFill: Style.normalFillFor(contentForeground, Color.accent)
-  readonly property color subtleBorder: Style.normalBorderFor(contentForeground, Color.accent)
+  readonly property color subtleFill: Style.normalFillFor(contentForeground, Commons.Color.accent)
+  readonly property color subtleBorder: Style.normalBorderFor(contentForeground, Commons.Color.accent)
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property bool shown: live || !hideWhenClosed
   readonly property bool showBarLabel: showLabelOnBar && live && label !== "" && !(bar && bar.vertical)
@@ -81,7 +82,7 @@ Panel {
 
   component TransportButton: PanelActionButton {
     anchors.verticalCenter: parent.verticalCenter
-    hoverColor: Color.accent
+    hoverColor: Commons.Color.accent
     fontFamily: root.contentFontFamily
     fontSize: Style.font.caption
     size: Style.space(28)
@@ -170,7 +171,7 @@ Panel {
       width: Style.space(16)
       height: Style.space(14)
 
-      readonly property color barColor: root.playing ? Color.accent : root.dimForeground
+      readonly property color barColor: root.playing ? Commons.Color.accent : root.dimForeground
       readonly property bool active: root.playing
 
       Row {
@@ -214,7 +215,7 @@ Panel {
     active: root.opened
     useActiveColor: root.playing
     foreground: root.live
-      ? (root.playing ? Color.accent : root.contentForeground)
+      ? (root.playing ? Commons.Color.accent : root.contentForeground)
       : root.dimForeground
     fixedWidth: vertical ? -1 : (root.showBarLabel ? Style.bar.iconSlot + root.renderedLabelWidth + Style.space(6) : Style.bar.iconSlot)
     fixedHeight: vertical ? Style.bar.iconSlot : -1
@@ -341,7 +342,7 @@ Panel {
             Text {
               anchors.centerIn: parent
               text: "\uf001"
-              color: Color.accent
+              color: Commons.Color.accent
               opacity: 0.42
               font.family: root.contentFontFamily
               font.pixelSize: Style.font.displayLarge
@@ -479,7 +480,7 @@ Panel {
             TransportButton {
               iconText: "\uf074"
               tooltipText: root.isShuffle ? "Shuffle: On" : "Shuffle: Off"
-              foreground: root.isShuffle ? Color.accent : root.dimForeground
+              foreground: root.isShuffle ? Commons.Color.accent : root.dimForeground
               enabled: root.player && root.player.shuffleSupported !== false
               onClicked: root.toggleShuffle()
             }
@@ -496,7 +497,7 @@ Panel {
             TransportButton {
               iconText: root.playing ? "\uf04c" : "\uf04b"
               tooltipText: root.playing ? "Pause" : "Play"
-              foreground: Color.accent
+              foreground: Commons.Color.accent
               fontSize: Style.font.iconLarge
               size: Style.space(34)
               enabled: root.player && (root.player.canTogglePlaying || root.player.canPlay || root.player.canPause || root.player.canControl)
@@ -515,7 +516,7 @@ Panel {
             TransportButton {
               iconText: root.loopState === MprisLoopState.Track ? "\U000f0458" : "\uf01e"
               tooltipText: root.loopState === MprisLoopState.Track ? "Repeat: One" : (root.loopState === MprisLoopState.Playlist ? "Repeat: All" : "Repeat: Off")
-              foreground: root.loopState !== MprisLoopState.None ? Color.accent : root.dimForeground
+              foreground: root.loopState !== MprisLoopState.None ? Commons.Color.accent : root.dimForeground
               enabled: root.player && root.player.loopSupported !== false
               onClicked: root.cycleRepeat()
             }
@@ -523,7 +524,7 @@ Panel {
             TransportButton {
               iconText: "\uf02d"
               tooltipText: root.showLyrics ? "Hide lyrics" : "Show lyrics"
-              foreground: root.showLyrics ? Color.accent : root.dimForeground
+              foreground: root.showLyrics ? Commons.Color.accent : root.dimForeground
               enabled: root.live
               onClicked: root.showLyrics = !root.showLyrics
             }
@@ -598,7 +599,7 @@ Panel {
               visible: root.lyricsInstrumental
               anchors.centerIn: parent
               text: "♪  Instrumental  ♪"
-              color: Color.accent
+              color: Commons.Color.accent
               font.family: root.contentFontFamily
               font.pixelSize: Style.font.heading
               font.bold: true
@@ -627,7 +628,7 @@ Panel {
                   font.family: root.contentFontFamily
                   font.pixelSize: isCurrent ? Style.font.title : Style.font.body
                   font.bold: isCurrent
-                  color: isCurrent ? Color.accent : (index < root.currentLyricIndex ? root.dimForeground : root.contentForeground)
+                  color: isCurrent ? Commons.Color.accent : (index < root.currentLyricIndex ? root.dimForeground : root.contentForeground)
                   opacity: isCurrent ? 1.0 : 0.65
 
                   Behavior on opacity { NumberAnimation { duration: 150 } }

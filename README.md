@@ -4,7 +4,7 @@ Apple Music from [`vibez`](https://github.com/simonepelosi/vibez), seamlessly in
 
 **Omarchy Vibez** is a native Omarchy shell plugin that reads the MPRIS player exported by [`vibez`](https://github.com/simonepelosi/vibez). It provides a theme-aware bar widget with now-playing metadata, album art, interactive seekable progress bar, and media transport controls, while keeping the full `vibez` TUI accessible in a persistent terminal session.
 
-[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.3.0-blue.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Omarchy Plugin](https://img.shields.io/badge/omarchy-plugin-6366f1.svg)](https://omarchy.org)
 
@@ -27,7 +27,7 @@ Apple Music from [`vibez`](https://github.com/simonepelosi/vibez), seamlessly in
 - ⏱️ **Seekable Progress Bar**: Interactive time slider with elapsed and total duration timestamps (`mm:ss`).
 - ⏯️ **Transport Controls**: Previous, Play/Pause, Next, Shuffle, Repeat, Lyrics, and Open TUI buttons.
 - 🔄 **Mouse Wheel Track Switching**: Scroll on the bar icon to skip forward or backward between tracks.
-- ⚡ **IPC Support**: Full CLI and keybind control via `omarchy ipc io.github.jeffcortez23.omarchy-vibez <action>`.
+- ⚡ **IPC Support**: Full CLI and keybind control via `omarchy ipc io.github.jeffcortez23.vibez <action>`.
 - 🪟 **Persistent Supervisor**: Runs `vibez` in a managed `tmux` session with persistent logs (`~/.local/state/vibez/vibez.log`) and auto-recovery.
 - 🎨 **Adaptive Omarchy Theming**: Automatically matches your active Omarchy theme colors and typography.
 - ⚙️ **Configurable**: In-bar label, animated icon toggle, toast toggle, click actions, scroll actions, and idle hiding.
@@ -67,21 +67,21 @@ Install `vibez` following the official [vibez installation instructions](https:/
 omarchy plugin add https://github.com/JeffCortez23/omarchy-vibez.git --enable
 
 # Place it on the center section of your bar (or left / right)
-omarchy bar move io.github.jeffcortez23.omarchy-vibez --section center
+omarchy bar move io.github.jeffcortez23.vibez --section center
 ```
 
 ### From Local Checkout
 
 ```bash
 omarchy plugin add /path/to/omarchy-vibez --enable
-omarchy bar move io.github.jeffcortez23.omarchy-vibez --section center
+omarchy bar move io.github.jeffcortez23.vibez --section center
 ```
 
 If the plugin is already installed but you want to place or re-enable it:
 
 ```bash
-omarchy plugin enable io.github.jeffcortez23.omarchy-vibez --section center
-omarchy bar put io.github.jeffcortez23.omarchy-vibez --section center
+omarchy plugin enable io.github.jeffcortez23.vibez --section center
+omarchy bar put io.github.jeffcortez23.vibez --section center
 ```
 
 ---
@@ -109,16 +109,16 @@ You can trigger plugin actions from custom scripts, shortcuts, or your window ma
 
 | Command | Action |
 | :--- | :--- |
-| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez toggle` | Open / close the popup panel |
-| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez playpause` | Toggle play / pause |
-| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez next` | Next track |
-| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez previous` | Previous track |
-| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez shuffle` | Toggle shuffle mode |
-| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez repeat` | Cycle repeat mode |
-| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez lyrics` | Toggle lyrics view |
-| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez launch` | Open / attach to `vibez` TUI |
-| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez status` | Output playback state (`playing`, `paused`, `stopped`) |
-| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez track` | Output current track title and artist |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez toggle` | Open / close the popup panel |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez playpause` | Toggle play / pause |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez next` | Next track |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez previous` | Previous track |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez shuffle` | Toggle shuffle mode |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez repeat` | Cycle repeat mode |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez lyrics` | Toggle lyrics view |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez launch` | Open / attach to `vibez` TUI |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez status` | Output playback state (`playing`, `paused`, `stopped`) |
+| `quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez track` | Output current track title and artist |
 
 ---
 
@@ -142,13 +142,13 @@ You can customize the widget behavior in `~/.config/omarchy/shell.json` or via `
 
 ```bash
 # Show track label directly on the status bar:
-omarchy bar set io.github.jeffcortez23.omarchy-vibez showLabelOnBar true --json
+omarchy bar set io.github.jeffcortez23.vibez showLabelOnBar true --json
 
 # Set left-click to immediately toggle play/pause:
-omarchy bar set io.github.jeffcortez23.omarchy-vibez leftClick '"Play/pause"' --json
+omarchy bar set io.github.jeffcortez23.vibez leftClick '"Play/pause"' --json
 
 # Hide the widget when vibez is not playing:
-omarchy bar set io.github.jeffcortez23.omarchy-vibez hideWhenClosed true --json
+omarchy bar set io.github.jeffcortez23.vibez hideWhenClosed true --json
 ```
 
 ---
@@ -162,7 +162,7 @@ omarchy bar set io.github.jeffcortez23.omarchy-vibez hideWhenClosed true --json
 tmux attach-session -t vibez
 
 # Or launch it directly from the widget or IPC:
-quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-vibez launch
+quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.vibez launch
 ```
 
 - **Systemd Session Isolation**: The background session is launched via `systemd-run --user --unit=omarchy-vibez-session`. Closing terminal windows (Ghostty, Alacritty, Kitty, Foot) only detaches from the session without killing the process tree or stopping music.
@@ -179,7 +179,7 @@ quickshell -p /usr/share/omarchy/shell ipc call io.github.jeffcortez23.omarchy-v
 ## 🔄 Updating
 
 ```bash
-omarchy plugin update io.github.jeffcortez23.omarchy-vibez
+omarchy plugin update io.github.jeffcortez23.vibez
 omarchy restart shell
 ```
 
@@ -191,10 +191,10 @@ To remove the plugin from your Omarchy setup:
 
 ```bash
 # 1. Disable the widget from the bar
-omarchy plugin disable io.github.jeffcortez23.omarchy-vibez
+omarchy plugin disable io.github.jeffcortez23.vibez
 
 # 2. Remove the plugin
-omarchy plugin remove io.github.jeffcortez23.omarchy-vibez --yes
+omarchy plugin remove io.github.jeffcortez23.vibez --yes
 
 # 3. Reload shell
 omarchy restart shell

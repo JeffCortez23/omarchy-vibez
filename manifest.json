@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "io.github.jeffcortez23.omarchy-vibez",
+  "id": "io.github.jeffcortez23.vibez",
   "name": "Omarchy Vibez",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Jeff Cortez",
   "license": "MIT",
   "description": "vibez Apple Music controls and now-playing status for the Omarchy status bar.",

@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 UA = f"omarchy-vibez/{VERSION} (https://github.com/JeffCortez23/omarchy-vibez)"
 API = "https://lrclib.net/api"
 
